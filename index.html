@@ -207,9 +207,11 @@ input[type=checkbox]{width:auto;padding:0;margin-top:3px;accent-color:var(--gree
 .ck{display:flex;gap:8px;align-items:flex-start;font-weight:600;color:var(--brown2);font-size:13px;margin:0 0 4px}
 .ck a,dialog a:not(.btn){color:var(--gt);font-weight:700}
 .b-idle{background:#f1e3d8;color:var(--brown2)}
+#banner{position:fixed;top:0;left:0;right:0;z-index:60;background:var(--b2s);color:#fff;padding:12px 16px;text-align:center;font-weight:700;font-size:14px;box-shadow:0 4px 14px rgba(0,0,0,.25)}
 </style>
 </head>
 <body>
+<div id="banner" class="hidden" role="alert"></div>
 
 <svg width="0" height="0" style="position:absolute"><symbol id="paw" viewBox="0 0 24 24"><ellipse cx="5.2" cy="10" rx="2.2" ry="2.9"/><ellipse cx="9.4" cy="5.6" rx="2.2" ry="2.9"/><ellipse cx="14.6" cy="5.6" rx="2.2" ry="2.9"/><ellipse cx="18.8" cy="10" rx="2.2" ry="2.9"/><path d="M12 11c-3.3 0-6 2.7-6 5.6 0 2 1.6 3 3.2 3 1 0 1.8-.4 2.8-.4s1.8.4 2.8.4c1.6 0 3.2-1 3.2-3 0-2.9-2.7-5.6-6-5.6z"/></symbol>
 <symbol id="cat" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M4 3l5 3.2a9 9 0 0 1 6 0L20 3v8.5a8 8 0 0 1-16 0zM8.8 10.3a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4zM15.2 10.3a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4zM10.6 14.4h2.8L12 15.9z"/></symbol>
@@ -265,7 +267,7 @@ input[type=checkbox]{width:auto;padding:0;margin-top:3px;accent-color:var(--gree
 <!-- APP -->
 <section id="app" class="hidden">
   <header>
-    <div class="brand"><svg class="paw"><use href="#paw"/></svg>Carteirinha Pet</div>
+    <div class="brand"><svg class="paw"><use href="#paw"/></svg>Carteirinha<br>Agro do Jair</div>
     <span id="who" style="font-size:14px;opacity:.85"></span>
     <button class="btn ghost" id="bell" style="position:relative"><svg class="paw" style="font-size:18px;vertical-align:-3px"><use href="#i-bell"/></svg><span class="bt"> Avisos</span><span id="bellN" class="bn hidden">0</span></button>
     <button class="btn ghost hidden" id="admBtn">Administração</button>
@@ -449,6 +451,7 @@ $("authForm").onsubmit = async e => {
       const c = await createUserWithEmailAndPassword(auth, email, pw);
       await updateProfile(c.user, { displayName: name });
       await setDoc(doc(db, "profiles", c.user.uid), { name, email: c.user.email, phone, consent: { v: POLICY_V, at: serverTimestamp() }, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+      localStorage.setItem("pet_cv_" + c.user.uid, POLICY_V);
       await sendEmailVerification(c.user);
     })();
     await signupP;
@@ -519,10 +522,12 @@ onAuthStateChanged(auth, async u => {
 });
 
 async function loadProfile(u) {
+  if (localStorage.getItem("pet_cv_" + u.uid) === POLICY_V) return { uid: u.uid, name: u.displayName || (u.email || "").split("@")[0], lazy: true };
   const s = await getDoc(doc(db, "profiles", u.uid));
   if (s.exists() && s.data().name && s.data().phone) {
     const d0 = s.data();
-    return d0.consent && d0.consent.v === POLICY_V ? { uid: u.uid, ...d0 } : askConsent(u, d0);
+    if (d0.consent && d0.consent.v === POLICY_V) { localStorage.setItem("pet_cv_" + u.uid, POLICY_V); return { uid: u.uid, ...d0 }; }
+    return askConsent(u, d0);
   }
   return new Promise(res => {
     $("cn").value = u.displayName || ""; $("cp").value = ""; $("cc").checked = false;
@@ -534,6 +539,7 @@ async function loadProfile(u) {
       if (!$("cc").checked) return alert("Aceite a Política de Privacidade para continuar.");
       if (d.name.length < 3 || !okPhone(d.phone)) return alert("Informe seu nome completo e um telefone válido com DDD.");
       await setDoc(doc(db, "profiles", u.uid), d);
+      localStorage.setItem("pet_cv_" + u.uid, POLICY_V);
       $("profDlg").close(); res({ uid: u.uid, ...d });
     };
   });
@@ -556,7 +562,7 @@ async function enter(u) {
     renderPets(); watchRecords();
     pets.filter(p => !p.due && !migrating.has(p.id)).forEach(migrate);
     runNotifs();
-  });
+  }, fail);
   setTimeout(askInstall, 1500);
   loadCat(); loadVac(); listenNotices();
   setTimeout(askNotif, 4500);
@@ -564,7 +570,7 @@ async function enter(u) {
 
 const normVac = (a, def) => Array.isArray(a) ? a.map(x => ({ n: String((x && x.n) || "").slice(0, 40), d: Math.min(730, Math.max(1, Number(x && x.d) || 21)) })).filter(x => x.n).slice(0, 30) : def;
 async function loadVac() {
-  try { const c = JSON.parse(localStorage.getItem("pet_vac_v2")); if (c && c.v) { VAC = { cao: normVac(c.v.cao, VAC_DEF.cao), gato: normVac(c.v.gato, VAC_DEF.gato) }; if (Date.now() - c.at < 43200000) return; } } catch (e) {}
+  try { const c = JSON.parse(localStorage.getItem("pet_vac_v2")); if (c && c.v) { VAC = { cao: normVac(c.v.cao, VAC_DEF.cao), gato: normVac(c.v.gato, VAC_DEF.gato) }; if (Date.now() - c.at < 86400000) return; } } catch (e) {}
   try {
     const sn = await getDoc(doc(db, "config", "vacinas")), d = sn.exists() ? sn.data() : {};
     VAC = { cao: normVac(d.cao, VAC_DEF.cao), gato: normVac(d.gato, VAC_DEF.gato) };
@@ -573,7 +579,7 @@ async function loadVac() {
   } catch (e) {}
 }
 async function loadCat() {
-  try { const c = JSON.parse(localStorage.getItem("pet_cat_v2")); if (c && Array.isArray(c.items)) { CAT = normCat(c.items); if (Date.now() - c.at < 43200000) return; } } catch (e) {}
+  try { const c = JSON.parse(localStorage.getItem("pet_cat_v2")); if (c && Array.isArray(c.items)) { CAT = normCat(c.items); if (Date.now() - c.at < 86400000) return; } } catch (e) {}
   try {
     const sn = await getDoc(doc(db, "config", "antipulgas"));
     CAT = sn.exists() ? normCat(sn.data().items) : [];
@@ -616,7 +622,7 @@ function watchRecords() {
   if (!petId) return renderContent();
   unsubRec = onSnapshot(collection(db, "users", uid, "pets", petId, "records"), s => {
     records = s.docs.map(d => ({ id: d.id, ...d.data() })); renderContent();
-  });
+  }, fail);
 }
 
 /* ---------- pets ---------- */
@@ -833,15 +839,18 @@ function renderPanel() {
     if (vlocked && !rn.value.trim()) { $("rh").innerHTML = "<b>Escolha a vacina</b><span>Toque em uma das vacinas acima.</span>"; $("rh").scrollIntoView({ behavior: "smooth", block: "center" }); return; }
     const raw = $("rn").value.trim(), kg = isW ? Number(raw) : 0;
     const rec = { type: tab, name: kg ? `${String(kg).replace(".", ",")} kg` : raw, ...(kg ? { kg } : {}), ...(curStep ? { step: curStep } : {}), date: rd.value, nextDate: rx.value || "", notes: $("ro").value.trim() };
-    const p = pets.find(x => x.id === petId), id = petId, prev = records;
-    await addDoc(collection(db, "users", uid, "pets", id, "records"), { ...rec, createdAt: serverTimestamp() });
-    await pushIdx(id, p, prev.concat([rec]));
+    const p = pets.find(x => x.id === petId), id = petId, prev = records, sb = $("rf").querySelector(".btn");
+    sb.disabled = true;
+    try {
+      await addDoc(collection(db, "users", uid, "pets", id, "records"), { ...rec, createdAt: serverTimestamp() });
+      if (rec.type !== "peso") await pushIdx(id, p, prev.concat([rec]));
+    } catch (err) { fail(err); sb.disabled = false; }
   };
   $("panel").querySelectorAll(".x").forEach(b => b.onclick = async () => {
     if (!confirm("Excluir este registro?")) return;
     b.closest(".item").classList.add("out");
-    const id = petId, rid = b.dataset.id, p = pets.find(x => x.id === id), rest = records.filter(r => r.id !== rid);
-    setTimeout(async () => { await deleteDoc(doc(db, "users", uid, "pets", id, "records", rid)); await pushIdx(id, p, rest); }, 260);
+    const id = petId, rid = b.dataset.id, p = pets.find(x => x.id === id), rest = records.filter(r => r.id !== rid), isPeso = (records.find(r => r.id === rid) || {}).type === "peso";
+    setTimeout(async () => { try { await deleteDoc(doc(db, "users", uid, "pets", id, "records", rid)); if (!isPeso) await pushIdx(id, p, rest); } catch (err) { fail(err); } }, 260);
   });
 }
 
@@ -1075,6 +1084,13 @@ $("instGo").onclick = async () => {
 };
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(() => {});
 
+let bannerT;
+function fail(e) {
+  const b = $("banner");
+  b.textContent = e && e.code === "resource-exhausted" ? "O serviço atingiu o limite de uso de hoje. Tente novamente mais tarde." : "Não foi possível concluir. Verifique a conexão e tente de novo.";
+  b.classList.remove("hidden"); clearTimeout(bannerT); bannerT = setTimeout(() => b.classList.add("hidden"), 8000);
+}
+
 /* ---------- notificações ---------- */
 const LBL2 = { vacina: "Vacina", vermifugo: "Vermífugo", antipulgas: "Antipulgas e carrapatos" };
 const stageOf = n => n < 1 ? 0 : n < 4 ? 1 : n < 11 ? 2 : 3 + Math.floor((n - 11) / 7);
@@ -1168,13 +1184,14 @@ function askConsent(u, d) {
     $("consOk").onclick = async () => {
       try {
         await setDoc(doc(db, "profiles", u.uid), { consent: { v: POLICY_V, at: serverTimestamp() }, updatedAt: serverTimestamp() }, { merge: true });
-        $("consDlg").close(); res({ uid: u.uid, ...d, consent: { v: POLICY_V } });
+        localStorage.setItem("pet_cv_" + u.uid, POLICY_V); $("consDlg").close(); res({ uid: u.uid, ...d, consent: { v: POLICY_V } });
       } catch (e) { alert("Não foi possível registrar o aceite. Tente novamente."); }
     };
     $("consNo").onclick = async () => { $("consDlg").close(); await signOut(auth); res(null); };
   });
 }
-function openAcc() {
+async function openAcc() {
+  if (profile.lazy) { try { const sn = await getDoc(doc(db, "profiles", uid)); if (sn.exists()) profile = { uid, ...sn.data() }; } catch (e) {} }
   $("anm").value = profile.name || ""; $("aph").value = mask(profile.phone || ""); $("aem").textContent = auth.currentUser.email; $("aok").textContent = "";
   $("accDel").classList.toggle("hidden", uid === ADMIN);
   $("accDlg").showModal();
@@ -1232,7 +1249,7 @@ $("delGo").onclick = async () => {
     if (n) await batch.commit();
     for (const p of ps.docs) await pushIdx(p.id, p.data(), [], true);
     await setDoc(doc(db, "profiles", uid), { deleted: true, updatedAt: serverTimestamp() });
-    ["pet_nt_", "pet_msgs_", "pet_unread_"].forEach(k => localStorage.removeItem(k + uid));
+    ["pet_nt_", "pet_msgs_", "pet_unread_", "pet_cv_"].forEach(k => localStorage.removeItem(k + uid));
     await deleteUser(u);
     $("delDlg").close();
   } catch (e) {
